@@ -1,151 +1,52 @@
 import streamlit as st
-import pandas as pd
-import math
-from pathlib import Path
 
-# Set the title and favicon that appear in the Browser's tab bar.
-st.set_page_config(
-    page_title='GDP dashboard',
-    page_icon=':earth_americas:', # This is an emoji shortcode. Could be a URL too.
-)
+# [데이터] 제품별 가격 정의
+price_opt = [10000, 20000, 30000, 40000, 50000, 100000]
 
-# -----------------------------------------------------------------------------
-# Declare some useful functions.
+# [UI] 웹 페이지 제목
+st.title("🛍️ 제품 가격 및 할인 계산기")
+st.subheader("원하시는 제품과 할인 혜택을 입력하세요.")
+st.divider()
 
-@st.cache_data
-def get_gdp_data():
-    """Grab GDP data from a CSV file.
+# ---------------------------------------------------------
+# STEP 1: 제품 선택 (Dropdown 메뉴)
+# ---------------------------------------------------------
+options = [f"{i+1}번 ({price:,}원)" for i, price in enumerate(price_opt)]
+selected_option = st.selectbox("원하시는 제품의 번호를 입력해주세요 (1~6번)", options)
 
-    This uses caching to avoid having to read the file every time. If we were
-    reading from an HTTP endpoint instead of a file, it's a good idea to set
-    a maximum age to the cache with the TTL argument: @st.cache_data(ttl='1d')
-    """
+# 선택된 제품의 인덱스로 실제 가격 매칭
+selected_index = options.index(selected_option)
+base_price = price_opt[selected_index]
 
-    # Instead of a CSV on disk, you could read from an HTTP endpoint here too.
-    DATA_FILENAME = Path(__file__).parent/'data/gdp_data.csv'
-    raw_gdp_df = pd.read_csv(DATA_FILENAME)
+st.info(f"선택하신 제품의 기본 가격은 **{base_price:,}원**입니다.")
 
-    MIN_YEAR = 1960
-    MAX_YEAR = 2022
+# ---------------------------------------------------------
+# STEP 2: 할인 정보 입력 및 계산
+# ---------------------------------------------------------
+discount_input = st.text_input("할인율(예: 10%) 또는 할인가(예: 5000)를 입력하세요")
 
-    # The data above has columns like:
-    # - Country Name
-    # - Country Code
-    # - [Stuff I don't care about]
-    # - GDP for 1960
-    # - GDP for 1961
-    # - GDP for 1962
-    # - ...
-    # - GDP for 2022
-    #
-    # ...but I want this instead:
-    # - Country Name
-    # - Country Code
-    # - Year
-    # - GDP
-    #
-    # So let's pivot all those year-columns into two: Year and GDP
-    gdp_df = raw_gdp_df.melt(
-        ['Country Code'],
-        [str(x) for x in range(MIN_YEAR, MAX_YEAR + 1)],
-        'Year',
-        'GDP',
-    )
-
-    # Convert years from string to integers
-    gdp_df['Year'] = pd.to_numeric(gdp_df['Year'])
-
-    return gdp_df
-
-gdp_df = get_gdp_data()
-
-# -----------------------------------------------------------------------------
-# Draw the actual page
-
-# Set the title that appears at the top of the page.
-'''
-# :earth_americas: GDP dashboard
-
-Browse GDP data from the [World Bank Open Data](https://data.worldbank.org/) website. As you'll
-notice, the data only goes to 2022 right now, and datapoints for certain years are often missing.
-But it's otherwise a great (and did I mention _free_?) source of data.
-'''
-
-# Add some spacing
-''
-''
-
-min_value = gdp_df['Year'].min()
-max_value = gdp_df['Year'].max()
-
-from_year, to_year = st.slider(
-    'Which years are you interested in?',
-    min_value=min_value,
-    max_value=max_value,
-    value=[min_value, max_value])
-
-countries = gdp_df['Country Code'].unique()
-
-if not len(countries):
-    st.warning("Select at least one country")
-
-selected_countries = st.multiselect(
-    'Which countries would you like to view?',
-    countries,
-    ['DEU', 'FRA', 'GBR', 'BRA', 'MEX', 'JPN'])
-
-''
-''
-''
-
-# Filter the data
-filtered_gdp_df = gdp_df[
-    (gdp_df['Country Code'].isin(selected_countries))
-    & (gdp_df['Year'] <= to_year)
-    & (from_year <= gdp_df['Year'])
-]
-
-st.header('GDP over time', divider='gray')
-
-''
-
-st.line_chart(
-    filtered_gdp_df,
-    x='Year',
-    y='GDP',
-    color='Country Code',
-)
-
-''
-''
-
-
-first_year = gdp_df[gdp_df['Year'] == from_year]
-last_year = gdp_df[gdp_df['Year'] == to_year]
-
-st.header(f'GDP in {to_year}', divider='gray')
-
-''
-
-cols = st.columns(4)
-
-for i, country in enumerate(selected_countries):
-    col = cols[i % len(cols)]
-
-    with col:
-        first_gdp = first_year[first_year['Country Code'] == country]['GDP'].iat[0] / 1000000000
-        last_gdp = last_year[last_year['Country Code'] == country]['GDP'].iat[0] / 1000000000
-
-        if math.isnan(first_gdp):
-            growth = 'n/a'
-            delta_color = 'off'
+if discount_input:  # 입력값이 있을 때만 실행
+    try:
+        # 케이스 A: 할인율 (%) 입력 시
+        if "%" in discount_input:
+            rate = float(discount_input.replace("%", "").strip())
+            final_price = int(base_price * (1 - rate / 100))
+            st.success(f"🎉 {rate}% 할인 적용 완료!")
+            
+        # 케이스 B: 할인가 (원) 입력 시
         else:
-            growth = f'{last_gdp / first_gdp:,.2f}x'
-            delta_color = 'normal'
-
-        st.metric(
-            label=f'{country} GDP',
-            value=f'{last_gdp:,.0f}B',
-            delta=growth,
-            delta_color=delta_color
-        )
+            amt = float(discount_input.strip())
+            final_price = int(base_price - amt)
+            st.success(f"🎉 {int(amt):,}원 할인 적용 완료!")
+        
+        # 예외 처리: 마이너스 금액 방지
+        if final_price < 0:
+            final_price = 0
+            
+        # ---------------------------------------------------------
+        # STEP 3: 최종 결과 대시보드 출력
+        # ---------------------------------------------------------
+        st.metric(label="최종 결제 금액", value=f"{final_price:,} 원")
+        
+    except ValueError:
+        st.error("⚠️ 올바른 형식으로 입력해 주세요. (예: 10% 또는 5000)")
